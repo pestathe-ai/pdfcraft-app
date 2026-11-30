@@ -24,7 +24,14 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
@@ -52,6 +59,90 @@ class MainActivity : ComponentActivity() {
         data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
         if (uris.isEmpty()) data.data?.let { uris.add(it) }
         callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+    }
+
+    // ---------------------------------------------------------------- Scanner documenti
+    // Usa lo scanner di Google (ML Kit Document Scanner), lo stesso di Google Drive:
+    // bordi trovati da soli, scatto automatico, ritaglio, filtri, "Pulisci", più pagine.
+
+    private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            sendScanResult(JSONObject().put("ok", false).put("cancelled", true))
+            return@registerForActivityResult
+        }
+        val scan = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+        val pdf = scan?.pdf
+        if (pdf == null) {
+            sendScanResult(JSONObject().put("ok", false).put("error", "Nessun documento ricevuto"))
+            return@registerForActivityResult
+        }
+        val pages = pdf.pageCount
+        Thread {
+            val res = try {
+                val tmp = File(cacheDir, "scan-${System.currentTimeMillis()}.pdf")
+                contentResolver.openInputStream(pdf.uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                val stamp = SimpleDateFormat("dd-MM-yyyy HH.mm.ss", java.util.Locale.ITALY).format(Date())
+                val name = "Scansione $stamp.pdf"
+                val uri = saveFileToDownloads(this, tmp, name, "application/pdf")
+                val id = SharedFiles.stageFile(this, tmp, name, "application/pdf")
+                tmp.delete()
+                JSONObject().put("ok", true).put("id", id).put("name", name)
+                    .put("uri", uri.toString()).put("pages", pages)
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("error", e.message ?: "Salvataggio non riuscito")
+            }
+            runOnUiThread { sendScanResult(res) }
+        }.start()
+    }
+
+    fun canScanDocuments(): Boolean = true
+
+    fun startDocumentScan() {
+        val options = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        val fail = { e: Exception ->
+            sendScanResult(JSONObject().put("ok", false).put("error", e.message ?: "Scanner non disponibile"))
+        }
+        try {
+            GmsDocumentScanning.getClient(options).getStartScanIntent(this)
+                .addOnSuccessListener { sender ->
+                    try {
+                        scanLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                    } catch (e: Exception) {
+                        fail(e)
+                    }
+                }
+                .addOnFailureListener { e -> fail(e) }
+        } catch (e: Exception) {
+            // Google Play services assente o troppo vecchio.
+            fail(e)
+        }
+    }
+
+    private fun sendScanResult(res: JSONObject) {
+        webView.evaluateJavascript(
+            "window.__ddocsScanResult && window.__ddocsScanResult(" + res.toString() + ")", null
+        )
+    }
+
+    fun openSaved(uri: Uri, mime: String) {
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Nessuna app per aprire questo file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareSaved(uri: Uri, mime: String, name: String) {
+        val send = Intent(Intent.ACTION_SEND).setType(mime)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, name))
     }
 
     @SuppressLint("SetJavaScriptEnabled")

@@ -12,6 +12,13 @@ OCR e molto altro. Tutto gira **sul telefono**: i tuoi file non vengono caricati
 2. Apri il file scaricato → consenti l'installazione da questa fonte → **Installa**
    (se Play Protect avvisa: *Installa comunque*).
 
+## Novità 0.7
+- **Scansiona** (in alto nella home): lo scanner di documenti di Google, lo stesso di Google Drive
+  (ML Kit Document Scanner). Trova da solo i bordi del foglio e scatta da solo, raddrizza la prospettiva,
+  ha i filtri, *Pulisci* per togliere macchie e dita, più pagine, ritaglio e rotazione, importazione dalla galleria.
+  Il PDF va in **Download › D. Docs lab** e poi si può aprire, condividere, **compilare** o rendere il testo cercabile (OCR).
+  Serve Google Play services: al primo uso scarica lo scanner (una sola volta). L'elaborazione avviene sul telefono.
+
 ## Novità 0.6.1
 - In **Modifica PDF** c'è la voce **Compila** accanto a *Testo* e *Annota*. Se il documento è un modulo
   (righe, puntini o caselle da riempire), compare anche un avviso che lo apre in *Compila* con un tocco:

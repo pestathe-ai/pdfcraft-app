@@ -63,6 +63,16 @@ object SharedFiles {
         return id
     }
 
+    /** Mette a disposizione della pagina un file già pronto (es. una scansione). */
+    fun stageFile(context: Context, source: File, name: String, type: String): String {
+        val id = UUID.randomUUID().toString()
+        val dir = File(root(context), id).apply { mkdirs() }
+        source.copyTo(File(dir, "0"), overwrite = true)
+        val list = JSONArray().put(JSONObject().put("name", name).put("type", type).put("path", "0"))
+        File(dir, "index.json").writeText(list.toString())
+        return id
+    }
+
     private fun displayName(context: Context, uri: Uri): String? {
         if (uri.scheme == "file") return uri.lastPathSegment
         return try {

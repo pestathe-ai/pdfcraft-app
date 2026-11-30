@@ -1,6 +1,7 @@
 package dev.pdfcraft.app
 
 import android.content.ContentValues
+import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -79,25 +80,49 @@ class DownloadBridge(private val activity: MainActivity) {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
     }
 
-    private fun saveToDownloads(source: File, name: String, mime: String): Uri {
-        val resolver = activity.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/D. Docs lab")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Impossibile creare il file in Download")
-        try {
-            resolver.openOutputStream(uri)!!.use { out -> source.inputStream().use { it.copyTo(out, 256 * 1024) } }
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-        return uri
+    private fun saveToDownloads(source: File, name: String, mime: String): Uri =
+        saveFileToDownloads(activity, source, name, mime)
+
+    // ---- Scanner documenti (Google ML Kit, lo stesso di Google Drive) ----
+
+    @JavascriptInterface
+    fun scanDocument() {
+        activity.runOnUiThread { activity.startDocumentScan() }
     }
+
+    @JavascriptInterface
+    fun canScan(): Boolean = activity.canScanDocuments()
+
+    @JavascriptInterface
+    fun openUri(uri: String, mime: String) {
+        activity.runOnUiThread { activity.openSaved(Uri.parse(uri), mime) }
+    }
+
+    @JavascriptInterface
+    fun shareUri(uri: String, mime: String, name: String) {
+        activity.runOnUiThread { activity.shareSaved(Uri.parse(uri), mime, name) }
+    }
+}
+
+/** Copia un file in Download/D. Docs lab e ne restituisce l'indirizzo. */
+fun saveFileToDownloads(context: Context, source: File, name: String, mime: String): Uri {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/D. Docs lab")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: throw IllegalStateException("Impossibile creare il file in Download")
+    try {
+        resolver.openOutputStream(uri)!!.use { out -> source.inputStream().use { it.copyTo(out, 256 * 1024) } }
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+    return uri
 }
